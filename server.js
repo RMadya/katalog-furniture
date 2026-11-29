@@ -12,21 +12,21 @@ const PORT = process.env.PORT || 3000;
 const DEFAULT_PRODUCT_IMAGE = '/images/furniture-fallback.svg';
 const LEGACY_PRODUCT_IMAGE_PREFIX = 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc';
 const PRODUCT_IMAGES = {
-    'l putus rectangle': '/images/products/l-putus-rectangle.svg',
-    'l putus vios': '/images/products/l-putus-vios.svg',
-    'l putus civic': '/images/products/l-putus-civic.svg',
-    'sofa sudut ilufa': '/images/products/sofa-sudut-ilufa.svg',
-    'sofa ornhis': '/images/products/sofa-ornhis.svg',
-    'sofa cancer': '/images/products/sofa-cancer.svg',
-    'sofa beranak / ottoman': '/images/products/sofa-beranak-ottoman.svg',
-    'sofa gelombang cinta / curved': '/images/products/sofa-gelombang-cinta.svg',
-    'jaguar series sofa': '/images/products/jaguar-series-sofa.svg',
-    'boxy sofa / boxer': '/images/products/boxy-sofa-boxer.svg',
-    'sofa headrest': '/images/products/sofa-headrest.svg',
-    'sofa elfa': '/images/products/sofa-elfa.svg',
-    'sofa dolphin': '/images/products/sofa-dolphin.svg',
-    'sofa demini': '/images/products/sofa-demini.svg',
-    'sofa bed': '/images/products/sofa-bed.svg'
+    'l putus rectangle': '/images/products/l-putus-rectangle.jpg',
+    'l putus vios': '/images/products/l-putus-vios.jpg',
+    'l putus civic': '/images/products/l-putus-civic.jpg',
+    'sofa sudut ilufa': '/images/products/sofa-sudut-ilufa.jpg',
+    'sofa ornhis': '/images/products/sofa-ornhis.jpg',
+    'sofa cancer': '/images/products/sofa-cancer.jpg',
+    'sofa beranak / ottoman': '/images/products/sofa-beranak-ottoman.jpg',
+    'sofa gelombang cinta / curved': '/images/products/sofa-gelombang-cinta.jpg',
+    'jaguar series sofa': '/images/products/jaguar-series-sofa.jpg',
+    'boxy sofa / boxer': '/images/products/boxy-sofa-boxer.jpg',
+    'sofa headrest': '/images/products/sofa-headrest.jpg',
+    'sofa elfa': '/images/products/sofa-elfa.jpg',
+    'sofa dolphin': '/images/products/sofa-dolphin.jpg',
+    'sofa demini': '/images/products/sofa-demini.jpg',
+    'sofa bed': '/images/products/sofa-bed.jpg'
 };
 
 function getProductImage(product) {
@@ -38,9 +38,12 @@ function getProductImage(product) {
         return mappedImage;
     }
 
-    if (imageUrl.startsWith('/uploads/')) {
+    if (imageUrl.startsWith('/uploads/') || imageUrl.startsWith('/images/products/')) {
         const imagePath = path.resolve(__dirname, 'public', imageUrl.slice(1));
-        if (!imagePath.startsWith(uploadDir + path.sep) || !fs.existsSync(imagePath)) {
+        const imageRoot = imageUrl.startsWith('/uploads/')
+            ? uploadDir
+            : path.join(__dirname, 'public', 'images', 'products');
+        if (!imagePath.startsWith(imageRoot + path.sep) || !fs.existsSync(imagePath)) {
             return mappedImage;
         }
     }
