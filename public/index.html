@@ -266,7 +266,7 @@
 
 
             <a
-                href="/admin.html"
+                href="/admin-login.html"
                 class="
                     bg-amber-700
                     hover:bg-amber-600
@@ -1647,7 +1647,8 @@ function renderProducts(data) {
                         "
                         loading="lazy"
                         onerror="
-                            this.src='https://placehold.co/600x400/e7e5e4/78350f?text=RS+Furniture'
+                            this.onerror=null;
+                            this.src='/images/furniture-fallback.svg'
                         "
                     >
 

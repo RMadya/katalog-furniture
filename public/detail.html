@@ -379,7 +379,7 @@
 
             const foto = escapeHtml(
                 item.foto_url ||
-                'https://placehold.co/800x600/e7e5e4/78350f?text=RS+Furniture'
+                '/images/furniture-fallback.svg'
             );
 
 
@@ -440,7 +440,7 @@ Terima kasih.`
                                     src="${foto}"
                                     alt="${nama}"
                                     class="product-image w-full h-[300px] sm:h-[420px] lg:h-[500px] object-cover"
-                                    onerror="this.onerror=null;this.src='https://placehold.co/800x600/e7e5e4/78350f?text=RS+Furniture';"
+                                    onerror="this.onerror=null;this.src='/images/furniture-fallback.svg';"
                                 >
 
                                 <!-- Category -->
