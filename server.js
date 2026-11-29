@@ -9,6 +9,8 @@ const Groq = require('groq-sdk');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const IS_VERCEL = Boolean(process.env.VERCEL);
+
 const DEFAULT_PRODUCT_IMAGE = '/images/furniture-fallback.svg';
 const LEGACY_PRODUCT_IMAGE_PREFIX = 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc';
 const PRODUCT_IMAGES = {
@@ -29,6 +31,21 @@ const PRODUCT_IMAGES = {
     'sofa bed': '/images/products/sofa-bed.jpg'
 };
 
+// ====================================================================
+// 1. SETUP DIREKTORI UPLOAD (Aman untuk Read-Only Filesystem Vercel)
+// ====================================================================
+const uploadDir = IS_VERCEL
+    ? path.join('/tmp', 'uploads')
+    : path.join(__dirname, 'public', 'uploads');
+
+try {
+    if (!fs.existsSync(uploadDir)) {
+        fs.mkdirSync(uploadDir, { recursive: true });
+    }
+} catch (err) {
+    console.warn('Upload directory warning:', err.message);
+}
+
 function getProductImage(product) {
     const name = String(product.nama || '').trim().toLowerCase();
     const mappedImage = PRODUCT_IMAGES[name] || DEFAULT_PRODUCT_IMAGE;
@@ -41,7 +58,7 @@ function getProductImage(product) {
     if (imageUrl.startsWith('/uploads/') || imageUrl.startsWith('/images/products/')) {
         const imagePath = path.resolve(__dirname, 'public', imageUrl.slice(1));
         const imageRoot = imageUrl.startsWith('/uploads/')
-            ? uploadDir
+            ? path.join(__dirname, 'public', 'uploads')
             : path.join(__dirname, 'public', 'images', 'products');
         if (!imagePath.startsWith(imageRoot + path.sep) || !fs.existsSync(imagePath)) {
             return mappedImage;
@@ -56,24 +73,18 @@ function withProductImage(product) {
 }
 
 // ====================================================================
-// 1. INISIALISASI GROQ AI SDK
+// 2. INISIALISASI GROQ AI SDK (Aman jika GROQ_API_KEY belum diisi)
 // ====================================================================
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const groq = process.env.GROQ_API_KEY
+    ? new Groq({ apiKey: process.env.GROQ_API_KEY })
+    : null;
 
 // ====================================================================
-// 2. KREDENSIAL ADMIN PANEL RS FURNITURE
+// 3. KREDENSIAL ADMIN PANEL RS FURNITURE
 // ====================================================================
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 const ADMIN_PIN = process.env.ADMIN_PIN || '211204';
-
-// ====================================================================
-// 3. SETUP DIREKTORI UPLOAD
-// ====================================================================
-const uploadDir = path.join(__dirname, 'public/uploads');
-if (!fs.existsSync(uploadDir)) {
-    fs.mkdirSync(uploadDir, { recursive: true });
-}
 
 // ====================================================================
 // 4. MIDDLEWARE
@@ -81,11 +92,11 @@ if (!fs.existsSync(uploadDir)) {
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Konfigurasi Multer untuk upload gambar produk
 const storage = multer.diskStorage({
-    destination: (req, file, cb) => cb(null, 'public/uploads/'),
+    destination: (req, file, cb) => cb(null, uploadDir),
     filename: (req, file, cb) => {
         const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
         cb(null, uniqueSuffix + path.extname(file.originalname));
@@ -94,9 +105,10 @@ const storage = multer.diskStorage({
 const upload = multer({ storage });
 
 // ====================================================================
-// 5. TEMPLATE KONEKSI DATABASE MYSQL (MYSQL WORKBENCH / XAMPP)
+// 5. KONEKSI DATABASE MYSQL (LOKAL & AIVEN CLOUD)
 // ====================================================================
-// Konfigurasi ini otomatis membaca port dan password dari file .env
+const isLocalDb = !process.env.DB_HOST || process.env.DB_HOST === 'localhost' || process.env.DB_HOST === '127.0.0.1';
+
 const dbConfig = {
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT, 10) || 3309,
@@ -106,33 +118,14 @@ const dbConfig = {
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0,
-    decimalNumbers: true
+    decimalNumbers: true,
+    ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } })
 };
 
-// Buat Connection Pool MySQL
 const pool = mysql.createPool(dbConfig);
 
-// Cek status koneksi MySQL saat server dimulai
-async function testDbConnection() {
-    try {
-        const connection = await pool.getConnection();
-        console.log('------------------------------------------------------------');
-        console.log(`✅ [MySQL Connected] Berhasil terhubung ke database '${dbConfig.database}'`);
-        console.log(`   Host: ${dbConfig.host} | Port: ${dbConfig.port} | User: ${dbConfig.user}`);
-        console.log('------------------------------------------------------------');
-        connection.release();
-    } catch (err) {
-        console.log('------------------------------------------------------------');
-        console.error(`⚠️ [MySQL Connection Warning]: ${err.message}`);
-        console.error(`👉 TIPS: Pastikan MySQL Workbench/service MySQL Anda sudah Running.`);
-        console.error(`👉 Periksa file '.env' untuk menyesuaikan DB_PORT dan DB_PASSWORD.`);
-        console.log('------------------------------------------------------------');
-    }
-}
-testDbConnection();
-
 // ====================================================================
-// 6. ENDPOINT STATUS DATABASE (Untuk Memeriksa Koneksi dari Browser)
+// 6. ENDPOINT STATUS DATABASE
 // ====================================================================
 app.get('/api/db/status', async (req, res) => {
     try {
@@ -141,7 +134,7 @@ app.get('/api/db/status', async (req, res) => {
 
         res.json({
             status: "connected",
-            message: "Berhasil terhubung ke MySQL Workbench!",
+            message: "Berhasil terhubung ke database MySQL!",
             database: rows[0].database_name,
             mysql_version: rows[0].mysql_version,
             total_produk: countRow[0].total_produk,
@@ -155,8 +148,7 @@ app.get('/api/db/status', async (req, res) => {
         res.status(500).json({
             status: "error",
             message: "Gagal terhubung ke database MySQL.",
-            error: err.message,
-            petunjuk: "Pastikan database 'rs_furniture' sudah dibuat di MySQL Workbench dan sesuaikan DB_PASSWORD / DB_PORT di file .env"
+            error: err.message
         });
     }
 });
@@ -164,8 +156,6 @@ app.get('/api/db/status', async (req, res) => {
 // ====================================================================
 // 7. ENDPOINT KATALOG PRODUK (READ)
 // ====================================================================
-
-// GET: Ambil daftar produk dengan filter Kategori, Budget, dan Pencarian
 app.get('/api/produk', async (req, res) => {
     try {
         const { kategori, max_budget, search } = req.query;
@@ -200,7 +190,6 @@ app.get('/api/produk', async (req, res) => {
     }
 });
 
-// GET: Ambil detail 1 produk berdasarkan ID
 app.get('/api/produk/:id', async (req, res) => {
     try {
         const [rows] = await pool.query("SELECT * FROM produk WHERE id = ?", [req.params.id]);
@@ -221,7 +210,7 @@ app.get('/api/produk/:id', async (req, res) => {
 });
 
 // ====================================================================
-// 8. ENDPOINT CHATBOT AI (GROQ) DENGAN KONTEKS DATA PRODUK
+// 8. ENDPOINT CHATBOT AI (GROQ)
 // ====================================================================
 app.post('/api/chat', async (req, res) => {
     const { message } = req.body;
@@ -232,8 +221,13 @@ app.post('/api/chat', async (req, res) => {
         });
     }
 
+    if (!groq) {
+        return res.json({
+            reply: "Fitur AI belum dikonfigurasi (GROQ_API_KEY belum diisi). Silakan hubungi admin via WhatsApp di 081-215-618-998."
+        });
+    }
+
     try {
-        // Ambil ringkasan produk dari MySQL untuk konteks chatbot AI
         let productContext = "[]";
         try {
             const [products] = await pool.query(
@@ -293,7 +287,6 @@ Instruksi Respons:
 app.post('/api/admin/login', (req, res) => {
     const { username, password, pin } = req.body || {};
 
-    // 1. Cek Login via PIN
     if (pin !== undefined && pin !== null && String(pin).trim() !== '') {
         const cleanPin = String(pin).trim();
         if (cleanPin === String(ADMIN_PIN).trim()) {
@@ -310,7 +303,6 @@ app.post('/api/admin/login', (req, res) => {
         });
     }
 
-    // 2. Cek Login via Username & Password
     if (!username || !password) {
         return res.status(400).json({
             success: false,
@@ -339,7 +331,6 @@ app.post('/api/admin/login', (req, res) => {
     });
 });
 
-// Verifikasi Sesi Admin
 app.get('/api/admin/check', (req, res) => {
     res.json({
         status: 'active',
@@ -350,8 +341,6 @@ app.get('/api/admin/check', (req, res) => {
 // ====================================================================
 // 10. ENDPOINT ADMIN: TAMBAH & HAPUS PRODUK (MYSQL)
 // ====================================================================
-
-// POST: Tambah Produk Baru ke MySQL
 app.post('/api/produk', upload.single('foto'), async (req, res) => {
     try {
         const {
@@ -401,7 +390,6 @@ app.post('/api/produk', upload.single('foto'), async (req, res) => {
     }
 });
 
-// DELETE: Hapus Produk dari MySQL berdasarkan ID
 app.delete('/api/produk/:id', async (req, res) => {
     try {
         const [result] = await pool.query("DELETE FROM produk WHERE id = ?", [req.params.id]);
@@ -424,11 +412,12 @@ app.delete('/api/produk/:id', async (req, res) => {
 });
 
 // ====================================================================
-// 11. JALANKAN SERVER
+// 11. JALANKAN SERVER LOKAL / EKSPOR UNTUK VERCEL
 // ====================================================================
-app.listen(PORT, () => {
-    console.log(`🚀 Server RS Furniture aktif di http://localhost:${PORT}`);
-    console.log(`📁 Katalog Publik: http://localhost:${PORT}`);
-    console.log(`🔐 Admin Login:   http://localhost:${PORT}/admin-login.html`);
-    console.log(`🛠️ Status MySQL:   http://localhost:${PORT}/api/db/status`);
-});
+if (!IS_VERCEL) {
+    app.listen(PORT, () => {
+        console.log(`🚀 Server RS Furniture aktif di http://localhost:${PORT}`);
+    });
+}
+
+module.exports = app;
