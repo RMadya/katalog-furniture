@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600">
+  <rect width="900" height="600" fill="#f3efe8"/>
+  <circle cx="720" cy="130" r="72" fill="#e7ddd0"/>
+  <path d="M0 445h900v155H0z" fill="#e6ded2"/>
+  <path d="M202 414V278c0-38 28-68 64-68h368c36 0 64 30 64 68v136h-61V302H263v112z" fill="#a77855"/>
+  <path d="M168 340c-28 0-48 21-48 48v62h112v-87c0-13-10-23-23-23zM668 340c-13 0-23 10-23 23v87h112v-62c0-27-20-48-48-48z" fill="#80563d"/>
+  <path d="M232 310h206v103H232zM448 310h206v103H448z" fill="#c69a73"/>
+  <path d="M250 413v36m386-36v36" stroke="#674a37" stroke-width="15"/>
+  <text x="450" y="520" text-anchor="middle" fill="#6d6256" font-family="Arial,sans-serif" font-size="24">RS FURNITURE</text>
+</svg>
